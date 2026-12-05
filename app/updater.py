@@ -57,6 +57,9 @@ def download_and_restart(info: dict, progress: Callable[[int, int], None]) -> No
     bat.write_text(
         "@echo off\r\n"
         "chcp 65001 >nul\r\n"
+        # Bản exe mới phải chạy như 1 tiến trình độc lập, không dùng thư mục tạm của bản cũ
+        "set PYINSTALLER_RESET_ENVIRONMENT=1\r\n"
+        "set _MEIPASS2=\r\n"
         "set /a n=0\r\n"
         ":retry\r\n"
         f'move /Y "{new}" "{exe}" >nul 2>&1 && goto ok\r\n'
@@ -74,5 +77,7 @@ def download_and_restart(info: dict, progress: Callable[[int, int], None]) -> No
         encoding="utf-8",  # chcp 65001 -> đường dẫn có dấu tiếng Việt vẫn chạy
     )
     flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED_PROCESS | NEW_PROCESS_GROUP | NO_WINDOW
-    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, cwd=str(exe.parent))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("_PYI_") and k != "_MEIPASS2"}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, cwd=str(exe.parent), env=env)
     os._exit(0)
