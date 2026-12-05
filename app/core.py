@@ -24,6 +24,26 @@ def normalize(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+def explain_obs_error(e: Exception, host: str, port: int) -> str:
+    """Đổi lỗi kỹ thuật thành hướng dẫn dễ hiểu."""
+    raw = repr(e)
+    low = raw.lower()
+    if isinstance(e, ConnectionRefusedError) or "10061" in raw or "refused" in low:
+        return (f"Không có OBS nào mở cổng {port} trên máy '{host}'. Kiểm tra: "
+                "(1) OBS đã mở chưa; "
+                "(2) OBS → Công cụ → Cài đặt máy chủ WebSocket → đã tick 'Bật máy chủ WebSocket' và bấm Áp dụng chưa; "
+                "(3) cổng trong OBS có đúng là " + str(port) + " không; "
+                "(4) nếu OBS chạy ở MÁY KHÁC thì phải chạy tool trên máy đó, hoặc nhập IP máy đó vào ô Máy (host). "
+                f"[{raw}]")
+    if "auth" in low or "password" in low or "identify" in low or "4009" in raw:
+        return f"Sai mật khẩu WebSocket. Copy lại mật khẩu trong OBS → Show Connect Info, dán vào tab Cài đặt rồi Lưu. [{raw}]"
+    if "timed out" in low or "timeout" in low or "10060" in raw:
+        return f"Không tới được máy '{host}' (hết thời gian chờ). Kiểm tra IP và tường lửa. [{raw}]"
+    if "getaddrinfo" in low or "11001" in raw:
+        return f"Địa chỉ máy '{host}' không hợp lệ. [{raw}]"
+    return f"Lỗi kết nối OBS: {raw}"
+
+
 class ObsController:
     """Bật/tắt con mắt nguồn trong OBS qua WebSocket (OBS 28+)."""
 
@@ -39,16 +59,30 @@ class ObsController:
     def connect(self) -> None:
         import obsws_python as obs
 
+        host = self.cfg.get("host", "localhost").strip() or "localhost"
+        port = int(self.cfg.get("port", 4455))
+        hosts = [host] + (["127.0.0.1"] if host == "localhost" else [])
         with self.lock:
-            self.client = obs.ReqClient(
-                host=self.cfg.get("host", "localhost"),
-                port=int(self.cfg.get("port", 4455)),
-                password=self.cfg.get("password", ""),
-                timeout=5,
-            )
+            err = None
+            for h in hosts:
+                try:
+                    self.client = obs.ReqClient(host=h, port=port, password=self.cfg.get("password", ""), timeout=5)
+                    err = None
+                    break
+                except Exception as e:  # noqa: BLE001
+                    err = e
+                    log.debug(f"Kết nối {h}:{port} lỗi: {e!r}")
+            if err is not None:
+                self.client = None
+                raise ConnectionError(explain_obs_error(err, host, port)) from err
+            ver = self.client.get_version()
+            log.info(f"Đã kết nối OBS {ver.obs_version} ({host}:{port})")
             if self.mode == "source":
-                self.refresh_items()
-        log.info(f"Đã kết nối OBS ({self.cfg.get('host')}:{self.cfg.get('port')}), scene '{self.scene}'")
+                try:
+                    self.refresh_items()
+                except Exception as e:  # noqa: BLE001
+                    log.error(f"Đã kết nối OBS nhưng không thấy scene '{self.scene}' ({e}). "
+                              "Vào tab Cài đặt → Lấy danh sách scene → chọn đúng scene → Lưu.")
 
     def disconnect(self) -> None:
         with self.lock:
@@ -66,10 +100,14 @@ class ObsController:
 
     def list_scenes(self) -> list[str]:
         with self.lock:
+            if self.client is None:
+                self.connect()
             return [s["sceneName"] for s in self.client.get_scene_list().scenes]
 
     def list_sources(self) -> list[str]:
         with self.lock:
+            if self.client is None:
+                self.connect()
             self.refresh_items()
             return list(self.item_ids)
 

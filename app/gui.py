@@ -343,7 +343,7 @@ class App(tk.Tk):
             names = self.obs.list_scenes()
             self.events.put(("scenes", names))
         except Exception as e:  # noqa: BLE001
-            log.error(f"Không lấy được scene (kiểm tra đã Lưu cài đặt OBS và kết nối chưa): {e}")
+            log.error(f"Không lấy được danh sách scene: {e}")
 
     def _save_settings(self):
         try:
@@ -361,7 +361,7 @@ class App(tk.Tk):
         log.info("Đã lưu cài đặt.")
         self.obs.disconnect()
         self.obs.scene, self.obs.mode, self.obs.current = o["scene"], o["mode"], None
-        bg(self._connect_obs)
+        bg(self._connect_obs_then_scenes)
         msg = "Đã lưu. Đang kết nối lại OBS."
         if self.watcher:
             msg += "\nThay đổi phần TikTok sẽ có hiệu lực sau khi Dừng rồi Bắt đầu lại."
@@ -375,8 +375,13 @@ class App(tk.Tk):
             self.events.put(("obs_state", (f"Đã kết nối  •  scene: {self.obs.scene}", GREEN)))
             self._load_sources()
         except Exception as e:  # noqa: BLE001
-            log.error(f"Không kết nối được OBS: {e!r}. Kiểm tra OBS đang mở, đã bật WebSocket, đúng mật khẩu (tab Cài đặt).")
+            log.error(f"Không kết nối được OBS: {e}")
             self.events.put(("obs_state", ("Chưa kết nối (xem tab Cài đặt)", RED)))
+
+    def _connect_obs_then_scenes(self):
+        self._connect_obs()
+        if self.obs.client is not None:
+            self._load_scenes()
 
     def on_start(self):
         if self.watcher:
