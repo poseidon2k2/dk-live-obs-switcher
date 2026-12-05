@@ -12,6 +12,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from . import updater
 from .core import ObsController, ProductMatcher, Watcher, make_diag_bundle
+from .extension import DEFAULT_PORT, EXT_DIR, ExtensionReceiver, export_extension
 from .logsys import LOG_DIR, gui_queue, log
 from .paths import FROZEN, load_config, save_config
 from .version import REPO, VERSION
@@ -68,6 +69,7 @@ class App(tk.Tk):
         self.after(100, self._pump)
         bg(self._connect_obs)
         bg(self._check_update, False)
+        bg(self._export_ext)
 
     # ------------------------------------------------------------------ header
     def _build_header(self):
@@ -104,6 +106,7 @@ class App(tk.Tk):
         self.btn_stop.pack(side="left", padx=6)
         ttk.Button(bar, text="Kết nối lại OBS", command=lambda: bg(self._connect_obs)).pack(side="left", padx=6)
         ttk.Button(bar, text="Mở thư mục log", command=lambda: open_path(LOG_DIR)).pack(side="right")
+        ttk.Button(bar, text="Cài tiện ích Chrome", command=self.on_install_ext).pack(side="right", padx=6)
         ttk.Button(bar, text="Tạo gói chẩn đoán", command=self.on_diag).pack(side="right", padx=6)
 
         self.manual = ttk.LabelFrame(f, text="Đổi phông bằng tay (dự phòng)", padding=8)
@@ -303,6 +306,8 @@ class App(tk.Tk):
             "browser": tk.StringVar(value=t.get("browser", "chrome")),
             "stable_ms": tk.StringVar(value=str(t.get("stable_ms", 800))),
             "empty_stable_ms": tk.StringVar(value=str(t.get("empty_stable_ms", 5000))),
+            "source": tk.StringVar(value=t.get("source", "extension")),
+            "ext_port": tk.StringVar(value=str(t.get("extension_port", DEFAULT_PORT))),
         }
         lf = ttk.LabelFrame(f, text="OBS  (OBS → Công cụ → WebSocket Server Settings → Show Connect Info)", padding=10)
         lf.pack(fill="x")
@@ -321,14 +326,24 @@ class App(tk.Tk):
 
         lf2 = ttk.LabelFrame(f, text="TikTok", padding=10)
         lf2.pack(fill="x", pady=8)
-        self._field(lf2, 0, "Trang theo dõi:", "url", width=70)
-        ttk.Label(lf2, text="Trình duyệt:").grid(row=1, column=0, sticky="w", pady=3)
+        ttk.Label(lf2, text="Cách theo dõi:").grid(row=0, column=0, sticky="w", pady=3)
+        src = ttk.Frame(lf2)
+        src.grid(row=0, column=1, columnspan=2, sticky="w")
+        ttk.Radiobutton(src, text="Tiện ích Chrome (dùng Chrome đang đăng nhập sẵn)", value="extension",
+                        variable=self.s["source"]).pack(anchor="w")
+        ttk.Radiobutton(src, text="Cửa sổ Chrome riêng của tool (phải đăng nhập trong cửa sổ đó)", value="browser",
+                        variable=self.s["source"]).pack(anchor="w")
+        self._field(lf2, 1, "Cổng tiện ích:", "ext_port", width=10, hint="để mặc định 8765")
+        self._field(lf2, 2, "Trang theo dõi:", "url", width=70)
+        ttk.Label(lf2, text="Trình duyệt:").grid(row=3, column=0, sticky="w", pady=3)
         ttk.Combobox(lf2, textvariable=self.s["browser"], values=["chrome", "msedge"], width=12,
-                     state="readonly").grid(row=1, column=1, sticky="w", padx=4)
-        self._field(lf2, 2, "Chờ ổn định (ms):", "stable_ms", hint="tăng lên 1500 nếu phông bị nháy")
-        self._field(lf2, 3, "Chờ khi bỏ ghim (ms):", "empty_stable_ms")
+                     state="readonly").grid(row=3, column=1, sticky="w", padx=4)
+        self._field(lf2, 4, "Chờ ổn định (ms):", "stable_ms", hint="tăng lên 1500 nếu phông bị nháy")
+        self._field(lf2, 5, "Chờ khi bỏ ghim (ms):", "empty_stable_ms")
+        ttk.Label(lf2, text="(Trang theo dõi, Trình duyệt, Xóa đăng nhập: chỉ dùng cho Cửa sổ Chrome riêng)",
+                  foreground=GRAY).grid(row=6, column=1, columnspan=2, sticky="w", padx=4)
         ttk.Button(lf2, text="Xóa đăng nhập TikTok (đăng nhập lại từ đầu)", command=self._reset_profile).grid(
-            row=4, column=1, sticky="w", padx=4, pady=(8, 0))
+            row=7, column=1, sticky="w", padx=4, pady=(8, 0))
 
         ttk.Button(f, text="💾  LƯU CÀI ĐẶT", style="Big.TButton", command=self._save_settings).pack(anchor="e")
         ttk.Label(f, text=f"Thư mục dữ liệu: {LOG_DIR.parent}\nKho cập nhật: github.com/{REPO}",
@@ -371,6 +386,7 @@ class App(tk.Tk):
         try:
             port = int(self.s["port"].get())
             stable, empty = int(self.s["stable_ms"].get()), int(self.s["empty_stable_ms"].get())
+            ext_port = int(self.s["ext_port"].get())
         except ValueError:
             messagebox.showwarning("Sai giá trị", "Cổng và thời gian chờ phải là số.")
             return
@@ -378,8 +394,9 @@ class App(tk.Tk):
         o.update(host=self.s["host"].get().strip(), port=port, password=self.s["password"].get(),
                  scene=self.s["scene"].get().strip(), mode=self.s["mode"].get())
         t.update(url=self.s["url"].get().strip(), browser=self.s["browser"].get(),
-                 stable_ms=stable, empty_stable_ms=empty)
+                 stable_ms=stable, empty_stable_ms=empty, source=self.s["source"].get(), extension_port=ext_port)
         save_config(self.cfg)
+        bg(self._export_ext)
         log.info("Đã lưu cài đặt.")
         self.obs.disconnect()
         self.obs.scene, self.obs.mode, self.obs.current = o["scene"], o["mode"], None
@@ -408,10 +425,43 @@ class App(tk.Tk):
     def on_start(self):
         if self.watcher:
             return
-        self.watcher = Watcher(self.cfg, self.obs, lambda k, v: self.events.put((k, v)))
+        cb = lambda k, v: self.events.put((k, v))  # noqa: E731
+        if self.cfg["tiktok"].get("source", "extension") == "extension":
+            self._export_ext()
+            self.watcher = ExtensionReceiver(self.cfg, self.obs, cb)
+        else:
+            self.watcher = Watcher(self.cfg, self.obs, cb)
         self.watcher.start()
         self.btn_start.configure(state="disabled")
         self.btn_stop.configure(state="normal")
+
+    def _export_ext(self):
+        try:
+            return export_extension(int(self.cfg["tiktok"].get("extension_port", DEFAULT_PORT)))
+        except Exception as e:  # noqa: BLE001
+            log.error(f"Không tạo được thư mục tiện ích: {e}")
+            return None
+
+    def on_install_ext(self):
+        path = self._export_ext()
+        if not path:
+            return
+        open_path(path)
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(path)
+        except Exception:  # noqa: BLE001
+            pass
+        messagebox.showinfo(
+            "Cài tiện ích Chrome (làm 1 lần)",
+            "1. Mở Chrome đang đăng nhập TikTok Shop, gõ vào thanh địa chỉ:  chrome://extensions\n"
+            "2. Bật 'Chế độ dành cho nhà phát triển' (Developer mode) ở góc trên bên phải.\n"
+            "3. Bấm 'Tải tiện ích đã giải nén' (Load unpacked), chọn thư mục:\n"
+            f"    {path}\n"
+            "    (đường dẫn đã được copy sẵn, dán vào ô địa chỉ của hộp chọn thư mục)\n"
+            "4. Mở / tải lại tab Trình quản lý LIVE.\n"
+            "5. Quay lại tool, bấm BẮT ĐẦU THEO DÕI.\n\n"
+            "Không xóa hay di chuyển thư mục chrome_extension. Khi tool cập nhật, tiện ích tự nạp bản mới.")
 
     def on_stop(self):
         if self.watcher:
@@ -503,7 +553,8 @@ class App(tk.Tk):
             if not v:
                 self._set(self.lbl_obs, "Mất kết nối", RED)
         elif kind == "tiktok":
-            color = GREEN if v == "Đang theo dõi" else GRAY if v == "Đã dừng" else ORANGE
+            color = GREEN if v in ("Đang theo dõi", "Đang nhận từ tiện ích") else GRAY if v == "Đã dừng" \
+                else RED if v.startswith(("Lỗi", "Mất")) else ORANGE
             self._set(self.lbl_tt, v, color)
             if v == "Đã dừng" and not self.watcher:
                 self.btn_start.configure(state="normal")

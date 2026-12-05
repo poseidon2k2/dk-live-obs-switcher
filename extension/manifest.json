@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "DK Live OBS - theo dõi sản phẩm ghim",
+  "version": "__VERSION__",
+  "description": "Đọc sản phẩm đang ghim trên Trình quản lý LIVE (TikTok Shop) và gửi cho tool DK Live OBS trên máy này để tự đổi phông OBS.",
+  "icons": { "128": "icon128.png" },
+  "action": { "default_title": "DK Live OBS", "default_icon": "icon128.png" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["scripting", "storage"],
+  "host_permissions": [
+    "https://shop.tiktok.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://shop.tiktok.com/streamer/live/*"],
+      "js": ["watcher.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

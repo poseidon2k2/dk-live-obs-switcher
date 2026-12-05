@@ -38,6 +38,8 @@ jobs:
           pyinstaller --noconfirm --onefile --windowed
           --name DKLiveOBS
           --add-data "config.example.json;."
+          --add-data "app/watcher.js;app"
+          --add-data "extension;extension"
           --collect-all playwright
           main.py
 

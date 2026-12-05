@@ -27,7 +27,9 @@
     "stable_ms": 800,
     "empty_stable_ms": 5000,
     "profile_dir": "chrome_profile",
-    "browser": "chrome"
+    "browser": "chrome",
+    "source": "extension",
+    "extension_port": 8765
   },
   "default_target": "",
   "products": [

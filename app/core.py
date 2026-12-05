@@ -9,6 +9,7 @@ import time
 import unicodedata
 import zipfile
 from datetime import datetime
+from pathlib import Path
 from typing import Callable
 
 from .logsys import LOG_DIR, LOG_FILE, log
@@ -178,132 +179,46 @@ class ProductMatcher:
         return [p["target"] for p in self.products]
 
 
-WATCH_JS = r"""
+WATCHER_JS_PATH = Path(__file__).with_name("watcher.js")
+
+# Bọc watcher.js cho cửa sổ Chrome riêng (Playwright): báo về Python qua window.__pyPin / __pyStatus
+PLAYWRIGHT_WRAPPER = r"""
 (() => {
-  if (window.top !== window) return;          // chỉ chạy ở trang chính, bỏ qua iframe
-  if (window.__pinWatchInstalled) return;
-  window.__pinWatchInstalled = true;
+  if (window.top !== window) return;          // chỉ trang chính, bỏ qua iframe
+  if (window.__dkW) return;
+__WATCHER__
   const CFG = __CFG__;
-  const clean = s => (s || '').replace(/\s+/g, ' ').trim();
-
-  // --- Cách 1: Trình quản lý LIVE (shop.tiktok.com/streamer/live/product/dashboard) ---
-  // Sản phẩm đang ghim là thẻ duy nhất có nút "Bỏ ghim". Tìm nút đó, đi ngược lên
-  // thẻ sản phẩm chứa nó, rồi lấy dòng tên sản phẩm (dòng chữ dài nhất).
-  const priceRe = /\d[\d.,]*\s*(đ|₫)/;
-  function ownText(el) {
-    return clean(Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join(' '));
-  }
-  function findCard(btn) {
-    let el = btn.parentElement;
-    for (let i = 0; el && i < 12; i++, el = el.parentElement) {
-      const t = el.innerText || '';
-      if (el.querySelector('img') && priceRe.test(t)) return el;
-    }
-    return null;
-  }
-  function titleOf(card) {
-    const skip = CFG.skipLines.map(s => s.toLowerCase());
-    let best = '';
-    for (const raw of (card.innerText || '').split('\n')) {
-      const line = clean(raw);
-      if (line.length < 6) continue;
-      if (priceRe.test(line) && line.replace(priceRe, '').trim().length < 4) continue;
-      const low = line.toLowerCase();
-      if (skip.some(s => low.includes(s))) continue;
-      if (line.length > best.length) best = line;
-    }
-    return best;
-  }
-  function readByUnpinButton() {
-    const texts = CFG.unpinTexts.map(s => s.toLowerCase());
-    const nodes = document.querySelectorAll('button, [role="button"], span, div, a');
-    for (const el of nodes) {
-      const t = ownText(el).toLowerCase();
-      if (!t || !texts.includes(t)) continue;
-      const card = findCard(el);
-      if (card) {
-        const title = titleOf(card);
-        if (title) return title;
-      }
-    }
-    return '';
-  }
-
-  function readPinned() {
-    if (CFG.mode === 'unpin_button') return readByUnpinButton();
-    for (const sel of CFG.selectors) {
-      let els;
-      try { els = document.querySelectorAll(sel); } catch (e) { continue; }
-      for (const el of els) {
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 || r.height === 0) continue;   // bỏ phần tử ẩn
-        const t = clean(el.innerText);
-        if (t) return t.slice(0, 300);
-      }
-    }
-    return '';
-  }
-
-  // Chỉ báo về Python khi chữ đã ổn định stableMs -> tránh nháy khi trang đang render
-  let reported = null, cand = null, candSince = 0;
-  setInterval(() => {
-    if (typeof window.__pyPin !== 'function') return;
-    const t = readPinned();
-    const now = Date.now();
-    if (t !== cand) { cand = t; candSince = now; return; }
-    const need = t ? CFG.stableMs : CFG.emptyStableMs;   // bỏ ghim / trang đang tải: chờ lâu hơn
-    if (t !== reported && now - candSince >= need) {
-      reported = t;
-      window.__pyPin(t);
-    }
-  }, CFG.intervalMs);
-
-  // ---- Chẩn đoán: Python gọi window.__pinDebug() khi bấm "Tạo gói chẩn đoán" ----
-  window.__pinDebug = () => {
-    const texts = CFG.unpinTexts.map(s => s.toLowerCase());
-    const out = { url: location.href, title: document.title, unpin: [], pinWords: 0 };
-    for (const el of document.querySelectorAll('button, [role="button"], span, div, a')) {
-      const t = ownText(el).toLowerCase();
-      if (!t) continue;
-      if (t.includes('ghim') || t.includes('pin')) out.pinWords++;
-      if (!texts.includes(t)) continue;
-      const card = findCard(el);
-      out.unpin.push({
-        tag: el.tagName, cls: String(el.className).slice(0, 120),
-        cardFound: !!card, title: card ? titleOf(card) : '',
-        cardText: card ? clean(card.innerText).slice(0, 400) : clean((el.parentElement || el).innerText).slice(0, 200),
-      });
-    }
-    out.current = readPinned();
-    return out;
-  };
-
-  // Báo trạng thái tìm kiếm khi nó đổi (để log biết vì sao không bắt được)
-  let lastStatus = '';
-  setInterval(() => {
-    if (typeof window.__pyStatus !== 'function') return;
-    const texts = CFG.unpinTexts.map(s => s.toLowerCase());
-    let n = 0, withCard = 0;
-    for (const el of document.querySelectorAll('button, [role="button"], span')) {
-      if (texts.includes(ownText(el).toLowerCase())) { n++; if (findCard(el)) withCard++; }
-    }
-    const s = `nut_bo_ghim=${n} the_sp=${withCard} url=${location.pathname}`;
-    if (s !== lastStatus) { lastStatus = s; window.__pyStatus(s); }
-  }, 2000);
+  window.__dkW = dkStartWatcher(CFG, {
+    ready: () => typeof window.__pyPin === 'function',
+    pin: t => window.__pyPin(t),
+    status: s => { if (typeof window.__pyStatus === 'function') window.__pyStatus(s); },
+  });
+  window.__pinDebug = window.__dkW.debug;
 })();
 """
 
-def build_js(tk: dict) -> str:
-    js_cfg = {
+
+def watch_cfg(tk: dict) -> dict:
+    """Phần cấu hình dò tìm dùng chung cho Playwright và tiện ích."""
+    return {
         "mode": tk.get("detect_mode", "unpin_button"),
         "unpinTexts": tk.get("unpin_texts", ["Bỏ ghim", "Unpin"]),
         "skipLines": tk.get("skip_lines", []),
         "selectors": tk.get("pinned_selectors", []),
-        "intervalMs": int(tk.get("poll_interval_ms", 400)),
-        "stableMs": int(tk.get("stable_ms", 800)),
-        "emptyStableMs": int(tk.get("empty_stable_ms", 5000)),
     }
-    return WATCH_JS.replace("__CFG__", json.dumps(js_cfg, ensure_ascii=False))
+
+
+def build_js(tk: dict) -> str:
+    js_cfg = dict(
+        watch_cfg(tk),
+        intervalMs=int(tk.get("poll_interval_ms", 400)),
+        stableMs=int(tk.get("stable_ms", 800)),
+        emptyStableMs=int(tk.get("empty_stable_ms", 5000)),
+        observe=False,
+        heartbeat=False,
+    )
+    return (PLAYWRIGHT_WRAPPER.replace("__WATCHER__", WATCHER_JS_PATH.read_text(encoding="utf-8"))
+            .replace("__CFG__", json.dumps(js_cfg, ensure_ascii=False)))
 
 
 def launch_browser(pw, tk: dict, user_data_dir: str, headless: bool = False):
@@ -333,25 +248,19 @@ def launch_browser(pw, tk: dict, user_data_dir: str, headless: bool = False):
 
 
 # ---------------------------------------------------------------------------
-class Watcher(threading.Thread):
-    """Luồng chạy Playwright. Gửi sự kiện cho giao diện qua on_event(kind, value)."""
+class PinHandler:
+    """Xử lý tên sản phẩm ghim -> đổi phông. Dùng chung cho Watcher và ExtensionReceiver."""
 
-    def __init__(self, cfg: dict, obs_ctl: ObsController, on_event: Callable[[str, object], None]):
-        super().__init__(name="Watcher", daemon=True)
+    def _init_handler(self, cfg: dict, obs_ctl: ObsController, on_event: Callable[[str, object], None]):
         self.cfg = cfg
         self.obs = obs_ctl
         self.matcher = ProductMatcher(cfg["products"])
         self.on_event = on_event
         self._stop_evt = threading.Event()
-        self.cmds: "queue.Queue[tuple]" = queue.Queue()
 
     def stop(self):
         self._stop_evt.set()
 
-    def request_diag(self, reply: Callable[[str], None]):
-        self.cmds.put(("diag", reply))
-
-    # --- xử lý tín hiệu từ trang ---
     def _targets(self) -> list[str]:
         d = self.cfg.get("default_target") or ""
         return self.matcher.all_targets + ([d] if d else [])
@@ -380,6 +289,18 @@ class Watcher(threading.Thread):
             return
         self.on_event("obs", True)
         self.on_event("target", p["target"] if ok else "LỖI")
+
+
+class Watcher(PinHandler, threading.Thread):
+    """Cách 1: cửa sổ Chrome riêng của tool (Playwright)."""
+
+    def __init__(self, cfg: dict, obs_ctl: ObsController, on_event: Callable[[str, object], None]):
+        threading.Thread.__init__(self, name="Watcher", daemon=True)
+        self._init_handler(cfg, obs_ctl, on_event)
+        self.cmds: "queue.Queue[tuple]" = queue.Queue()
+
+    def request_diag(self, reply: Callable[[str], None]):
+        self.cmds.put(("diag", reply))
 
     def _on_status(self, s: str) -> None:
         log.debug(f"Trang: {s}")
@@ -440,7 +361,7 @@ class Watcher(threading.Thread):
         return make_diag_bundle(self.cfg, page)
 
 
-def make_diag_bundle(cfg: dict, page=None) -> str:
+def make_diag_bundle(cfg: dict, page=None, extra: dict | None = None) -> str:
     """Gói chẩn đoán: log + config (ẩn mật khẩu) + ảnh chụp + HTML trang + kết quả dò tìm."""
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     d = LOG_DIR / f"chan_doan_{stamp}"
@@ -462,6 +383,9 @@ def make_diag_bundle(cfg: dict, page=None) -> str:
                 fn()
             except Exception as e:  # noqa: BLE001
                 log.warning(f"Chẩn đoán: không lấy được {name}: {e}")
+    for name, content in (extra or {}).items():
+        (d / name).write_text(content if isinstance(content, str) else json.dumps(content, ensure_ascii=False, indent=2),
+                              encoding="utf-8")
     for f in sorted(LOG_DIR.glob("dklive.log*")):
         shutil.copy(f, d / f.name)
     zpath = LOG_DIR / f"chan_doan_{stamp}.zip"
