@@ -312,6 +312,7 @@ def launch_browser(pw, tk: dict, user_data_dir: str, headless: bool = False):
         "--disable-background-timer-throttling",
         "--disable-renderer-backgrounding",
         "--disable-backgrounding-occluded-windows",
+        "--disable-blink-features=AutomationControlled",
     ]
     if not headless:
         args.append("--start-maximized")
@@ -320,6 +321,8 @@ def launch_browser(pw, tk: dict, user_data_dir: str, headless: bool = False):
         try:
             ctx = pw.chromium.launch_persistent_context(
                 user_data_dir=user_data_dir, channel=channel, headless=headless, viewport=None, args=args,
+                # Chạy như Chrome bình thường: không hiện thanh "controlled by automated test software"
+                ignore_default_args=["--enable-automation"],
             )
             log.info(f"Đã mở trình duyệt: {channel}")
             return ctx

@@ -327,6 +327,8 @@ class App(tk.Tk):
                      state="readonly").grid(row=1, column=1, sticky="w", padx=4)
         self._field(lf2, 2, "Chờ ổn định (ms):", "stable_ms", hint="tăng lên 1500 nếu phông bị nháy")
         self._field(lf2, 3, "Chờ khi bỏ ghim (ms):", "empty_stable_ms")
+        ttk.Button(lf2, text="Xóa đăng nhập TikTok (đăng nhập lại từ đầu)", command=self._reset_profile).grid(
+            row=4, column=1, sticky="w", padx=4, pady=(8, 0))
 
         ttk.Button(f, text="💾  LƯU CÀI ĐẶT", style="Big.TButton", command=self._save_settings).pack(anchor="e")
         ttk.Label(f, text=f"Thư mục dữ liệu: {LOG_DIR.parent}\nKho cập nhật: github.com/{REPO}",
@@ -344,6 +346,26 @@ class App(tk.Tk):
             self.events.put(("scenes", names))
         except Exception as e:  # noqa: BLE001
             log.error(f"Không lấy được danh sách scene: {e}")
+
+    def _reset_profile(self):
+        if self.watcher:
+            messagebox.showwarning("Đang chạy", "Bấm Dừng ở tab Điều khiển trước, rồi mới xóa đăng nhập.")
+            return
+        prof = LOG_DIR.parent / self.cfg["tiktok"].get("profile_dir", "chrome_profile")
+        if not messagebox.askyesno("Xóa đăng nhập", "Xóa toàn bộ cookie / đăng nhập TikTok trong trình duyệt của tool?\n"
+                                   "Lần Bắt đầu theo dõi tới sẽ phải đăng nhập lại.\n"
+                                   "(Không ảnh hưởng Chrome thường của bạn.)"):
+            return
+        import shutil
+        try:
+            shutil.rmtree(prof)
+            log.info(f"Đã xóa dữ liệu đăng nhập: {prof}")
+            messagebox.showinfo("Xong", "Đã xóa. Bấm Bắt đầu theo dõi để đăng nhập lại.")
+        except FileNotFoundError:
+            messagebox.showinfo("Xong", "Chưa có dữ liệu đăng nhập nào.")
+        except Exception as e:  # noqa: BLE001
+            log.error(f"Không xóa được {prof}: {e}")
+            messagebox.showwarning("Lỗi", f"Không xóa được (trình duyệt còn mở?):\n{e}")
 
     def _save_settings(self):
         try:
