@@ -61,7 +61,9 @@ class ObsController:
 
         host = self.cfg.get("host", "localhost").strip() or "localhost"
         port = int(self.cfg.get("port", 4455))
-        hosts = [host] + (["127.0.0.1"] if host == "localhost" else [])
+        # Địa chỉ IPv6 (vd 2405:4803:...::5) phải đặt trong [ ]; luôn thử thêm 127.0.0.1 dự phòng
+        h0 = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        hosts = [h0] + (["127.0.0.1"] if h0 != "127.0.0.1" else [])
         with self.lock:
             err = None
             for h in hosts:
@@ -76,7 +78,9 @@ class ObsController:
                 self.client = None
                 raise ConnectionError(explain_obs_error(err, host, port)) from err
             ver = self.client.get_version()
-            log.info(f"Đã kết nối OBS {ver.obs_version} ({host}:{port})")
+            log.info(f"Đã kết nối OBS {ver.obs_version} ({h}:{port})")
+            if h != h0:
+                log.warning(f"Không kết nối được bằng '{host}', đã dùng 127.0.0.1. Nên đổi ô Máy (host) thành localhost.")
             if self.mode == "source":
                 try:
                     self.refresh_items()
