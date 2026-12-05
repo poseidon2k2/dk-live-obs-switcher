@@ -1,0 +1,11 @@
+config.json
+chrome_profile/
+_selftest_profile/
+logs/
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.spec
+.DS_Store

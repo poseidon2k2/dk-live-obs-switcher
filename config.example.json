@@ -1,0 +1,70 @@
+{
+  "obs": {
+    "host": "localhost",
+    "port": 4455,
+    "password": "DIEN_MAT_KHAU_OBS_WEBSOCKET",
+    "mode": "source",
+    "scene": "CAM APP LAM DEP PHONG XANH"
+  },
+  "tiktok": {
+    "url": "https://shop.tiktok.com/streamer/live/product/dashboard",
+    "detect_mode": "unpin_button",
+    "unpin_texts": [
+      "Bỏ ghim",
+      "Unpin"
+    ],
+    "skip_lines": [
+      "Lựa chọn yêu thích",
+      "Còn:",
+      "Lượt nhấp",
+      "Thêm vào",
+      "Số món",
+      "Bỏ ghim",
+      "Đã ghim"
+    ],
+    "pinned_selectors": [],
+    "poll_interval_ms": 400,
+    "stable_ms": 800,
+    "empty_stable_ms": 5000,
+    "profile_dir": "chrome_profile",
+    "browser": "chrome"
+  },
+  "default_target": "",
+  "products": [
+    {
+      "name": "Bột cacao",
+      "target": "CACAO",
+      "keywords": [
+        "cacao"
+      ]
+    },
+    {
+      "name": "Hạt chia",
+      "target": "HẠT CHIA",
+      "keywords": [
+        "hat chia"
+      ]
+    },
+    {
+      "name": "Xoài ớt",
+      "target": "XOÀI ỚT",
+      "keywords": [
+        "xoai"
+      ]
+    },
+    {
+      "name": "Nhân óc chó",
+      "target": "NHÂN ÓC CHÓ",
+      "keywords": [
+        "oc cho"
+      ]
+    },
+    {
+      "name": "Yến mạch cán mỏng",
+      "target": "YM CÁN MỎNG",
+      "keywords": [
+        "yen mach"
+      ]
+    }
+  ]
+}
