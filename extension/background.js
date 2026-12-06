@@ -45,8 +45,20 @@ async function handleReply(resp, tabId) {
   }
 }
 
+// Tab chạy nền bị Chrome làm chậm bộ đếm giờ (có khi 1 lần/phút) -> background nhắc tab quét mỗi giây.
+// Tin nhắn từ tiện ích không bị làm chậm, và việc quét giờ rất nhẹ nên không ảnh hưởng máy.
+const liveTabs = new Map();   // tabId -> lần cuối nhận tín hiệu
+setInterval(() => {
+  const now = Date.now();
+  for (const [tabId, at] of liveTabs) {
+    if (now - at > 5 * 60 * 1000) { liveTabs.delete(tabId); continue; }
+    chrome.tabs.sendMessage(tabId, { type: 'tick' }).catch(() => liveTabs.delete(tabId));
+  }
+}, 1000);
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const tabId = sender.tab ? sender.tab.id : null;
+  if (tabId != null) liveTabs.set(tabId, Date.now());
   if (msg.type === 'config') {
     call('/ping').then(r => sendResponse(r)).catch(() => sendResponse(null));
     return true;

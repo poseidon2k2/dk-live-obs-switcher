@@ -234,10 +234,10 @@ def watch_cfg(tk: dict) -> dict:
 def build_js(tk: dict) -> str:
     js_cfg = dict(
         watch_cfg(tk),
-        intervalMs=int(tk.get("poll_interval_ms", 400)),
+        intervalMs=max(500, int(tk.get("poll_interval_ms", 800))),
+        minGapMs=300,
         stableMs=int(tk.get("stable_ms", 800)),
         emptyStableMs=int(tk.get("empty_stable_ms", 5000)),
-        observe=False,
         heartbeat=False,
     )
     return (PLAYWRIGHT_WRAPPER.replace("__WATCHER__", WATCHER_JS_PATH.read_text(encoding="utf-8"))

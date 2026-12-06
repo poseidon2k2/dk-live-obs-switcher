@@ -23,7 +23,7 @@
       "Đã ghim"
     ],
     "pinned_selectors": [],
-    "poll_interval_ms": 400,
+    "poll_interval_ms": 800,
     "stable_ms": 800,
     "empty_stable_ms": 5000,
     "profile_dir": "chrome_profile",
