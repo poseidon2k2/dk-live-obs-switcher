@@ -22,12 +22,17 @@ Script tự cài các thứ sau:
 - Tailscale
 - Tool, chạy bằng user `live`
 
-Script cũng bật tường lửa: Remote Desktop **chỉ vào được qua Tailscale**, không mở ra internet.
+Script **không đụng** dịch vụ đang chạy trên VPS:
+- Không nâng cấp gói nào.
+- Giữ nguyên luật tường lửa cũ, chỉ thêm luật cho Tailscale. Remote Desktop **chỉ vào được qua Tailscale**.
+- Chrome và tool chạy trong giới hạn RAM/CPU (Chrome tối đa 1.8 GB, tool 400 MB). Nếu máy thiếu RAM, hai cái này bị tắt trước.
+- Thêm swap 2 GB nếu VPS chưa có.
+- Cuối script tự kiểm tra: mọi dịch vụ chạy trước khi cài vẫn đang chạy.
 
 Chạy xong, bạn **tự làm 2 việc** trên VPS:
 ```bash
 passwd live      # đặt mật khẩu đăng nhập Remote Desktop
-tailscale up     # mở link hiện ra, đăng nhập Tailscale
+tailscale up --accept-dns=false   # mở link hiện ra, đăng nhập Tailscale (không đổi DNS của VPS)
 ```
 
 ## 2. Trên máy live (Windows có OBS)
@@ -42,6 +47,7 @@ tailscale up     # mở link hiện ra, đăng nhập Tailscale
 1. Trên Windows, mở **Remote Desktop Connection** (gõ `mstsc` vào Start).
 2. Computer: nhập **IP Tailscale của VPS** (`100.x.x.x`). User: `live`, mật khẩu là mật khẩu vừa đặt bằng `passwd live`.
 3. Tool **DK Live OBS** tự mở khi đăng nhập. Nếu không thấy, có biểu tượng trên Desktop.
+4. Mở Chrome bằng biểu tượng **Chrome (DK Live - giới hạn RAM)** trên Desktop, không mở Chrome theo cách khác.
 
 ## 4. Cài đặt trong tool (trên VPS)
 
