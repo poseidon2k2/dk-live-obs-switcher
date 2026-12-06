@@ -323,6 +323,9 @@ class App(tk.Tk):
         m.grid(row=4, column=1, columnspan=2, sticky="w")
         ttk.Radiobutton(m, text="Bật/tắt nguồn (con mắt)", value="source", variable=self.s["mode"]).pack(side="left")
         ttk.Radiobutton(m, text="Đổi scene", value="scene", variable=self.s["mode"]).pack(side="left", padx=10)
+        self.v_studio = tk.BooleanVar(value=o.get("studio_transition", True))
+        ttk.Checkbutton(lf, text="Chế độ Studio: tự bấm 'Chuyển cảnh' sau khi đổi phông (để phông lên Chương trình)",
+                        variable=self.v_studio).grid(row=5, column=1, columnspan=2, sticky="w", padx=4, pady=(4, 0))
 
         lf2 = ttk.LabelFrame(f, text="TikTok", padding=10)
         lf2.pack(fill="x", pady=8)
@@ -392,7 +395,8 @@ class App(tk.Tk):
             return
         o, t = self.cfg["obs"], self.cfg["tiktok"]
         o.update(host=self.s["host"].get().strip(), port=port, password=self.s["password"].get(),
-                 scene=self.s["scene"].get().strip(), mode=self.s["mode"].get())
+                 scene=self.s["scene"].get().strip(), mode=self.s["mode"].get(),
+                 studio_transition=bool(self.v_studio.get()))
         t.update(url=self.s["url"].get().strip(), browser=self.s["browser"].get(),
                  stable_ms=stable, empty_stable_ms=empty, source=self.s["source"].get(), extension_port=ext_port)
         save_config(self.cfg)

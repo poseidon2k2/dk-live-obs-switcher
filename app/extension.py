@@ -206,6 +206,7 @@ class ExtensionReceiver(PinHandler, threading.Thread):
 
     def _handle_event(self, d: dict):
         tab = d.get("tab")
+        self.last_seen[tab] = time.time()   # cập nhật TRƯỚC khi đánh dấu đã kết nối (tránh báo nhầm mất tín hiệu)
         if not self.connected:
             self.connected = True
             log.info(f"Tiện ích đã kết nối (tiện ích v{d.get('ext', '?')}, tab {tab}): {str(d.get('url', ''))[:120]}")

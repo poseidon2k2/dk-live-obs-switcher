@@ -154,7 +154,30 @@ class ObsController:
                 return False
         self.current = target
         log.info(f">>> ĐÃ BẬT PHÔNG: {target}  ({(time.perf_counter() - t0) * 1000:.0f} ms)")
+        if self.mode == "source":
+            with self.lock:
+                self._studio_transition()
         return True
+
+    def _studio_transition(self) -> None:
+        """Chế độ Studio: phông vừa đổi nằm ở khung Xem trước -> tự bấm 'Chuyển cảnh' để lên Chương trình."""
+        if not self.cfg.get("studio_transition", True) or self.client is None:
+            return
+        try:
+            if not self.client.get_studio_mode_enabled().studio_mode_enabled:
+                return
+            program = self.client.get_current_program_scene().current_program_scene_name
+            if program != self.scene:
+                log.info(f"Chế độ Studio: đang phát scene '{program}', không phải '{self.scene}' -> không tự chuyển cảnh.")
+                return
+            preview = self.client.get_current_preview_scene().current_preview_scene_name
+            if preview != self.scene:
+                log.info(f"Chế độ Studio: đưa '{self.scene}' vào Xem trước (trước đó là '{preview}').")
+                self.client.set_current_preview_scene(self.scene)
+            self.client.trigger_studio_mode_transition()
+            log.info("Chế độ Studio: đã tự bấm Chuyển cảnh -> phông mới lên Chương trình.")
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"Không tự bấm Chuyển cảnh được (Chế độ Studio): {e!r}")
 
 
 # ---------------------------------------------------------------------------
