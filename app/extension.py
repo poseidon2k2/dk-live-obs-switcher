@@ -74,6 +74,8 @@ class ExtensionReceiver(PinHandler, threading.Thread):
         self.connected = False
         self.want_diag = False
         self.diag_reply: Callable[[str], None] | None = None
+        self._last_raw: dict = {}         # tab -> chữ thô gần nhất (để ghi log khi đổi)
+        self._hb_logged = 0.0
 
     # ---------------------------------------------------------------- vòng đời
     def run(self):
@@ -127,6 +129,9 @@ class ExtensionReceiver(PinHandler, threading.Thread):
     def _on_raw(self, tab, text: str):
         """Tín hiệu thô từ 1 tab -> chờ ổn định rồi mới đổi phông (đồng hồ của Python, không bị Chrome làm chậm)."""
         now = time.time()
+        if text != self._last_raw.get(tab):
+            self._last_raw[tab] = text
+            log.debug(f"Tab {tab} báo sản phẩm ghim: {text!r}")
         with self.lock:
             self.last_seen[tab] = now
             if text:
@@ -218,9 +223,11 @@ class ExtensionReceiver(PinHandler, threading.Thread):
             self._ext_ver = ev
         if d.get("type") == "status":
             s = d.get("status", "")
-            if s != getattr(self, "_last_status", None):
+            now = time.time()
+            if s != getattr(self, "_last_status", None) or now - self._hb_logged > 60:
                 self._last_status = s
-                log.debug(f"Trang (tab {tab}): {s}")
+                self._hb_logged = now
+                log.debug(f"Trang (tab {tab}): {s} | đang ghim: {str(d.get('text', ''))[:60]!r}")
             self.on_event("page_status", s)
         text = d.get("text")
         if isinstance(text, str):

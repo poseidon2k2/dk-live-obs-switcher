@@ -6,6 +6,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
@@ -500,6 +501,8 @@ class App(tk.Tk):
             "Không xóa hay di chuyển thư mục chrome_extension. Khi tool cập nhật, tiện ích tự nạp bản mới.")
 
     def on_stop(self):
+        self._page_status = None
+        self._set(self.lbl_page, "-", GRAY)
         if self.watcher:
             self.watcher.stop()
             self.watcher = None
@@ -580,7 +583,25 @@ class App(tk.Tk):
                 self._handle(*self.events.get_nowait())
         except queue.Empty:
             pass
+        now = time.time()
+        if now - getattr(self, "_last_age_refresh", 0) >= 1:
+            self._last_age_refresh = now
+            self._refresh_page_status()
         self.after(150, self._pump)
+
+    def _refresh_page_status(self):
+        """Dò trang: trạng thái + tín hiệu cuối cách đây bao lâu (để biết tiện ích/trang còn sống)."""
+        s, at = getattr(self, "_page_status", None), getattr(self, "_page_status_at", 0)
+        if not self.watcher or not s:
+            return
+        age = int(time.time() - at)
+        if age >= 60:
+            self._set(self.lbl_page, f"MẤT TÍN HIỆU {age}s — tab Trình quản lý LIVE còn mở? thử F5 tab đó", RED)
+        elif age >= 15:
+            self._set(self.lbl_page, f"{s}  •  tín hiệu cuối {age}s trước", ORANGE)
+        else:
+            ok = "nut_bo_ghim=0" not in s
+            self._set(self.lbl_page, f"{s}  •  {age}s trước", GREEN if ok else ORANGE)
 
     def _handle(self, kind, v):
         if kind == "obs_state":
@@ -595,8 +616,9 @@ class App(tk.Tk):
             if v == "Đã dừng" and not self.watcher:
                 self.btn_start.configure(state="normal")
         elif kind == "page_status":
-            ok = "nut_bo_ghim=0" not in v
-            self._set(self.lbl_page, v, GREEN if ok else ORANGE)
+            self._page_status = v
+            self._page_status_at = time.time()
+            self._refresh_page_status()
         elif kind == "pin":
             self.lbl_pin.configure(text=v or "(không ghim sản phẩm nào)")
         elif kind == "target":
