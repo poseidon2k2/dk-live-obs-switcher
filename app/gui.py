@@ -67,6 +67,7 @@ class App(tk.Tk):
 
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.after(100, self._pump)
+        self.after(10_000, self._auto_reconnect)
         bg(self._connect_obs)
         bg(self._check_update, False)
         bg(self._export_ext)
@@ -411,15 +412,46 @@ class App(tk.Tk):
         messagebox.showinfo("Đã lưu", msg)
 
     # ------------------------------------------------------------------ hành động
-    def _connect_obs(self):
-        self.events.put(("obs_state", ("Đang kết nối...", ORANGE)))
+    def _connect_obs(self, quiet: bool = False):
+        if getattr(self, "_obs_connecting", False):
+            return
+        self._obs_connecting = True
+        if not quiet:
+            self.events.put(("obs_state", ("Đang kết nối...", ORANGE)))
         try:
             self.obs.connect()
+            self._obs_err = None
             self.events.put(("obs_state", (f"Đã kết nối  •  scene: {self.obs.scene}", GREEN)))
             self._load_sources()
         except Exception as e:  # noqa: BLE001
-            log.error(f"Không kết nối được OBS: {e}")
-            self.events.put(("obs_state", ("Chưa kết nối (xem tab Cài đặt)", RED)))
+            msg = str(e)
+            if msg != getattr(self, "_obs_err", None) or not quiet:
+                log.error(f"Không kết nối được OBS: {msg}  (tool tự thử lại mỗi 10 giây)")
+            else:
+                log.debug(f"Tự kết nối lại OBS chưa được: {msg[:80]}")
+            self._obs_err = msg
+            self.events.put(("obs_state", ("Chưa kết nối  •  tự thử lại mỗi 10 giây", RED)))
+        finally:
+            self._obs_connecting = False
+
+    def _obs_health(self):
+        """Chạy nền mỗi 10 giây: chưa kết nối -> thử kết nối; đang kết nối -> kiểm tra OBS còn sống."""
+        if self.obs.client is None:
+            self._connect_obs(quiet=True)
+            return
+        try:
+            with self.obs.lock:
+                self.obs.client.get_version()
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"Mất kết nối OBS ({e!r}). OBS bị tắt? Tool sẽ tự kết nối lại khi OBS mở.")
+            self.obs.disconnect()
+            self._obs_err = None
+            self.events.put(("obs_state", ("Mất kết nối  •  tự thử lại mỗi 10 giây", RED)))
+
+    def _auto_reconnect(self):
+        if not getattr(self, "_obs_connecting", False):
+            bg(self._obs_health)
+        self.after(10_000, self._auto_reconnect)
 
     def _connect_obs_then_scenes(self):
         self._connect_obs()
