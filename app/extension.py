@@ -25,7 +25,8 @@ TAB_URL = "https://shop.tiktok.com/streamer/live/*"
 
 def ext_version() -> str:
     """Phiên bản tiện ích = phiên bản tool (Chrome chỉ nhận dạng số 1.2.3)."""
-    return VERSION if re.fullmatch(r"\d+(\.\d+){0,3}", VERSION) else "0.0.1"
+    m = re.match(r"\d+(\.\d+){0,3}", VERSION)   # "1.0.42-git" -> "1.0.42"
+    return m.group(0) if m and not VERSION.startswith("0.0.0") else "0.0.1"
 
 
 def export_extension(port: int) -> str:

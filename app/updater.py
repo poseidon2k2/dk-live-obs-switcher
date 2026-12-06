@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable
 
 from .logsys import log
-from .paths import FROZEN
+from .paths import BASE_DIR, FROZEN
 from .version import ASSET_NAME, REPO, VERSION
 
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -21,8 +21,25 @@ def _ver(v: str) -> tuple:
     return tuple(int(x) for x in re.findall(r"\d+", v)[:3]) or (0,)
 
 
+GIT_SOURCE = (not FROZEN) and (BASE_DIR / ".git").exists()
+
+
+def _git(*args, timeout=60) -> str:
+    r = subprocess.run(["git", *args], cwd=BASE_DIR, capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip() or r.stdout.strip()}")
+    return r.stdout.strip()
+
+
 def check_latest() -> dict | None:
     """Trả về {'version','url','notes'} nếu có bản mới hơn bản đang chạy, ngược lại None."""
+    if GIT_SOURCE:  # chạy từ mã nguồn (VPS Linux): so với nhánh main trên GitHub
+        _git("fetch", "--quiet", "origin", "main")
+        n = int(_git("rev-list", "--count", "HEAD..origin/main") or 0)
+        if n == 0:
+            return None
+        notes = _git("log", "--pretty=- %s", "HEAD..origin/main")
+        return {"version": f"{n} thay đổi mới", "git": True, "notes": notes}
     req = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json", "User-Agent": "dk-live-obs"})
     with urllib.request.urlopen(req, timeout=15) as r:
         data = json.load(r)
@@ -81,3 +98,15 @@ def download_and_restart(info: dict, progress: Callable[[int, int], None]) -> No
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     subprocess.Popen(["cmd", "/c", str(bat)], creationflags=flags, close_fds=True, cwd=str(exe.parent), env=env)
     os._exit(0)
+
+
+def git_update_and_restart() -> None:
+    """Bản chạy từ mã nguồn: git pull + cài thư viện + khởi động lại chính nó."""
+    log.info("Đang tải mã nguồn mới (git pull)...")
+    _git("pull", "--ff-only", "origin", "main", timeout=120)
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", str(BASE_DIR / "requirements.txt")],
+                       capture_output=True, text=True, timeout=600)
+    if r.returncode != 0:
+        log.warning(f"pip install lỗi (vẫn khởi động lại): {r.stderr.strip()[-500:]}")
+    log.info("Đã cập nhật mã nguồn, đang khởi động lại...")
+    os.execv(sys.executable, [sys.executable, *sys.argv])

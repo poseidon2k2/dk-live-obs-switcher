@@ -535,6 +535,23 @@ class App(tk.Tk):
             bg(self._check_update, True)
             return
         info = self.update_info
+        if info.get("git"):
+            if not messagebox.askyesno("Cập nhật nhanh", f"Có {info['version']} trên GitHub:\n\n{info['notes'][:600]}\n\n"
+                                       "Tool sẽ tải mã nguồn mới và tự mở lại."):
+                return
+            self.on_stop()
+            self.btn_update.configure(state="disabled")
+
+            def run_git():
+                try:
+                    updater.git_update_and_restart()
+                except Exception as e:  # noqa: BLE001
+                    log.exception(f"Cập nhật lỗi: {e}")
+                    self.events.put(("msg", ("Cập nhật lỗi", str(e))))
+                    self.events.put(("update_failed", None))
+
+            bg(run_git)
+            return
         if not FROZEN:
             messagebox.showinfo("Cập nhật", f"Có bản {info['version']}, nhưng đang chạy từ mã nguồn: hãy git pull.")
             return
