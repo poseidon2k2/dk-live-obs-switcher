@@ -6,6 +6,8 @@
 //  - Nhớ thẻ sản phẩm đang ghim: lần sau chỉ kiểm tra lại đúng thẻ đó (vài micro-giây).
 //  - Không dùng innerText (bắt Chrome tính lại bố cục trang), chỉ dùng textContent.
 //  - Quét ~1 lần/giây, không theo dõi từng thay đổi nhỏ của trang.
+//  - Danh sách sản phẩm chỉ giữ các dòng đang hiện trên màn hình: khi sản phẩm ghim bị cuộn khuất,
+//    đọc thẻ sản phẩm nổi trên khung video (luôn hiện khi đang ghim).
 //
 // dkStartWatcher(CFG, api)
 //   api.ready()             -> false thì bỏ qua lượt này
@@ -66,6 +68,34 @@ function dkStartWatcher(CFG, api) {
     return best;
   }
 
+  // Thẻ sản phẩm ghim nổi trên khung video xem trước
+  let ovRoot = null, lastOv = 0;
+  function visible(el) { return el.getClientRects().length > 0; }
+  function overlayCard() {
+    const v = document.getElementById('live-stream-video-container');
+    if (!v) { ovRoot = null; return null; }
+    if (!ovRoot || !ovRoot.isConnected || !ovRoot.contains(v)) {
+      ovRoot = null;
+      let el = v;
+      for (let i = 0; i < 6 && el.parentElement; i++) {
+        el = el.parentElement;
+        if (el.querySelector('.animate-expand')) { ovRoot = el; break; }
+      }
+      if (!ovRoot) return null;
+    }
+    for (const card of ovRoot.querySelectorAll('.animate-expand')) {
+      if (!v.contains(card) && card.querySelector('img') && visible(card)) return card;
+    }
+    return null;
+  }
+  function overlayTitle() {
+    const card = overlayCard();
+    if (!card) return '';
+    const span = card.querySelector('.whitespace-nowrap > span, .overflow-ellipsis > span');
+    const t = span ? clean(span.textContent) : '';
+    return t.length >= 6 ? t : titleOf(card);
+  }
+
   // Bộ nhớ: nút "Bỏ ghim" + thẻ sản phẩm lần trước
   let cacheBtn = null, cacheCard = null, lastN = 0, lastC = 0;
   function readPinned() {
@@ -89,6 +119,11 @@ function dkStartWatcher(CFG, api) {
     }
     lastN = btns.length;
     lastC = c;
+    lastOv = 0;
+    if (!found) {
+      found = overlayTitle();
+      lastOv = found ? 1 : 0;
+    }
     return found;
   }
   function readBySelectors() {
@@ -120,7 +155,7 @@ function dkStartWatcher(CFG, api) {
       api.pin(t);
     }
     const n = cacheBtn ? Math.max(lastN, 1) : lastN, c = cacheCard ? Math.max(lastC, 1) : lastC;
-    const s = `nut_bo_ghim=${n} the_sp=${c} url=${location.pathname}`;
+    const s = `nut_bo_ghim=${n} the_sp=${c} the_noi=${lastOv} url=${location.pathname}`;
     const due = CFG.heartbeat && now - lastStatusAt >= (CFG.statusMs || 3000);
     if (s !== lastStatus || due) {
       lastStatus = s;
@@ -142,6 +177,8 @@ function dkStartWatcher(CFG, api) {
         cardText: clean((card || el.parentElement || el).textContent).slice(0, 400),
       });
     }
+    const oc = overlayCard();
+    out.overlay = oc ? clean(oc.textContent).slice(0, 300) : null;
     cacheBtn = cacheCard = null;
     out.current = readPinned();
     out.domSize = document.getElementsByTagName('*').length;

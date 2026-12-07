@@ -18,8 +18,19 @@ def _card(n, title, price, pinned):
             f'<div>Lượt nhấp 993 | Thêm vào giỏ 50 | Số món bán 98</div></div>')
 
 
-def _html(pin):
-    return "".join(_card(i + 1, t, p, i == pin) for i, (t, p) in enumerate(ITEMS))
+def _overlay(n):
+    """Thẻ SP ghim nổi trên video (giống trang thật) - dùng khi SP ghim bị cuộn khuất khỏi danh sách."""
+    if n is None:
+        return '<div><div id="live-stream-video-container"><video></video></div></div>'
+    t, p = ITEMS[n]
+    return ('<div><div><div id="live-stream-video-container"><video></video></div></div>'
+            '<div class="absolute"><div class="animate-expand"><img src="data:,"><span>' + str(n + 1) + '</span>'
+            '<div class="whitespace-nowrap overflow-ellipsis"><span>' + t + '</span></div>'
+            '<span>Hot deals</span><div>Auto re-pin effective</div><span>' + p + '</span></div></div></div>')
+
+
+def _html(pin, overlay=None):
+    return _overlay(overlay) + "".join(_card(i + 1, t, p, i == pin) for i, (t, p) in enumerate(ITEMS))
 
 
 def run() -> int:
@@ -38,15 +49,15 @@ def run() -> int:
         page = ctx.new_page()
         page.set_content(_html(0))
         page.wait_for_timeout(1500)
-        for pin in (2, -1):
-            page.evaluate("h => document.body.innerHTML = h", _html(pin))
+        for pin, ov in ((2, None), (-1, 0), (-1, None)):
+            page.evaluate("h => document.body.innerHTML = h", _html(pin, ov))
             page.wait_for_timeout(2000)
         ctx.close()
     log.info(f"Selftest nhận được: {got}")
     ext_ok = _test_extension_receiver(cfg)
-    expect = [ITEMS[0][0], ITEMS[2][0], ""]
+    expect = [ITEMS[0][0], ITEMS[2][0], ITEMS[0][0], ""]
     targets = [(m.match(t) or {}).get("target") for t in got]
-    ok = got == expect and targets[:2] == ["CACAO", "YM CÁN MỎNG"] and ext_ok
+    ok = got == expect and targets[:3] == ["CACAO", "YM CÁN MỎNG", "CACAO"] and ext_ok
     log.info(f"SELFTEST {'OK' if ok else 'THẤT BẠI'}  targets={targets}")
     return 0 if ok else 1
 
