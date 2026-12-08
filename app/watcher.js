@@ -73,7 +73,14 @@ function dkStartWatcher(CFG, api) {
   function visible(el) { return el.getClientRects().length > 0; }
   function overlayCard() {
     const v = document.getElementById('live-stream-video-container');
-    if (!v) { ovRoot = null; return null; }
+    if (!v) {
+      // Đã tắt công tắc Video: không còn khung video -> tìm thẻ ghim trên toàn trang
+      ovRoot = null;
+      for (const card of document.querySelectorAll('.animate-expand')) {
+        if (card.querySelector('img') && visible(card)) return card;
+      }
+      return null;
+    }
     if (!ovRoot || !ovRoot.isConnected || !ovRoot.contains(v)) {
       ovRoot = null;
       let el = v;

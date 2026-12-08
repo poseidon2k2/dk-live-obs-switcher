@@ -23,7 +23,8 @@ def _overlay(n):
     if n is None:
         return '<div><div id="live-stream-video-container"><video></video></div></div>'
     t, p = ITEMS[n]
-    return ('<div><div><div id="live-stream-video-container"><video></video></div></div>'
+    video = '<div><div id="live-stream-video-container"><video></video></div></div>' if n == 0 else ''
+    return ('<div>' + video +
             '<div class="absolute"><div class="animate-expand"><img src="data:,"><span>' + str(n + 1) + '</span>'
             '<div class="whitespace-nowrap overflow-ellipsis"><span>' + t + '</span></div>'
             '<span>Hot deals</span><div>Auto re-pin effective</div><span>' + p + '</span></div></div></div>')
@@ -49,15 +50,15 @@ def run() -> int:
         page = ctx.new_page()
         page.set_content(_html(0))
         page.wait_for_timeout(1500)
-        for pin, ov in ((2, None), (-1, 0), (-1, None)):
+        for pin, ov in ((2, None), (-1, 0), (-1, None), (-1, 2), (-1, None)):
             page.evaluate("h => document.body.innerHTML = h", _html(pin, ov))
             page.wait_for_timeout(2000)
         ctx.close()
     log.info(f"Selftest nhận được: {got}")
     ext_ok = _test_extension_receiver(cfg)
-    expect = [ITEMS[0][0], ITEMS[2][0], ITEMS[0][0], ""]
+    expect = [ITEMS[0][0], ITEMS[2][0], ITEMS[0][0], "", ITEMS[2][0], ""]
     targets = [(m.match(t) or {}).get("target") for t in got]
-    ok = got == expect and targets[:3] == ["CACAO", "YM CÁN MỎNG", "CACAO"] and ext_ok
+    ok = got == expect and targets == ["CACAO", "YM CÁN MỎNG", "CACAO", None, "YM CÁN MỎNG", None] and ext_ok
     log.info(f"SELFTEST {'OK' if ok else 'THẤT BẠI'}  targets={targets}")
     return 0 if ok else 1
 

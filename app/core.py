@@ -154,14 +154,17 @@ class ObsController:
             self._call(lambda: self.client.set_current_program_scene(target))
         else:
             def do():
-                if target not in self.item_ids:
-                    self.refresh_items()
+                # 1 lệnh đọc trạng thái, rồi chỉ gửi lệnh cho nguồn cần đổi (thay vì ~50 lệnh mỗi lần)
+                items = self.client.get_scene_item_list(self.scene).scene_items
+                self.item_ids = {it["sourceName"]: it["sceneItemId"] for it in items}
+                on = {it["sourceName"]: it["sceneItemEnabled"] for it in items}
                 if target not in self.item_ids:
                     raise KeyError(target)
                 # Bật cái mới TRƯỚC rồi mới tắt cái cũ -> không nháy khung đen
-                self.client.set_scene_item_enabled(self.scene, self.item_ids[target], True)
+                if not on.get(target):
+                    self.client.set_scene_item_enabled(self.scene, self.item_ids[target], True)
                 for name in all_targets:
-                    if name != target and name in self.item_ids:
+                    if name != target and on.get(name):
                         self.client.set_scene_item_enabled(self.scene, self.item_ids[name], False)
 
             try:
