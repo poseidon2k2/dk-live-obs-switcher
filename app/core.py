@@ -98,6 +98,18 @@ class ObsController:
                 pass
             self.client = None
 
+    def _already_showing(self, target: str, all_targets: list[str]) -> bool:
+        try:
+            resp = self._call(lambda: self.client.get_scene_item_list(self.scene))
+        except Exception as e:  # noqa: BLE001
+            log.debug(f"Không đọc được trạng thái nguồn OBS: {e}")
+            return False
+        on = {it["sourceName"]: it["sceneItemEnabled"] for it in resp.scene_items}
+        others = [n for n in all_targets if n != target and on.get(n)]
+        if others:
+            log.debug(f"Đang bật cùng lúc: {others}")
+        return bool(on.get(target)) and not others
+
     def refresh_items(self) -> None:
         resp = self.client.get_scene_item_list(self.scene)
         self.item_ids = {it["sourceName"]: it["sceneItemId"] for it in resp.scene_items}
@@ -131,7 +143,12 @@ class ObsController:
 
     def show(self, target: str, all_targets: list[str], force: bool = False) -> bool:
         if target == self.current and not force:
-            return True
+            # Không tin bộ nhớ của tool: phông có thể đã bị bấm tay trong OBS / OBS vừa mở lại.
+            # Hỏi OBS trạng thái thật (1 lệnh), chỉ bỏ qua khi đúng là phông này đang bật một mình.
+            if self.mode != "source" or self._already_showing(target, all_targets):
+                log.info(f"   -> Phông {target} đang bật sẵn, giữ nguyên.")
+                return True
+            log.info(f"   -> OBS đang không hiện {target} (có thể đã bị đổi tay trong OBS) -> bật lại.")
         t0 = time.perf_counter()
         if self.mode == "scene":
             self._call(lambda: self.client.set_current_program_scene(target))
