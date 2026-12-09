@@ -135,7 +135,8 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
 else
   warn "ufw không bật: cổng Remote Desktop 3389 có thể lộ ra internet. Nên bật tường lửa."
 fi
-systemctl enable --now xrdp
+systemctl enable xrdp
+systemctl restart xrdp   # nạp lại quyền nhóm ssl-cert, nếu không xrdp không đọc được khoá TLS
 
 say "Kiểm tra dịch vụ cũ vẫn chạy"
 systemctl list-units --type=service --state=running --no-legend --plain | awk '{print $1}' > /tmp/dk-after.txt
