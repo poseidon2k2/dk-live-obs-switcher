@@ -12,6 +12,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 
+from . import chrome_restart
 from .core import ObsController, PinHandler, make_diag_bundle, watch_cfg
 from .logsys import log
 from .paths import BASE_DIR, RESOURCE_DIR
@@ -77,6 +78,11 @@ class ExtensionReceiver(PinHandler, threading.Thread):
         self.diag_reply: Callable[[str], None] | None = None
         self._last_raw: dict = {}         # tab -> chữ thô gần nhất (để ghi log khi đổi)
         self._hb_logged = 0.0
+        tk = cfg["tiktok"]
+        self.restarter = None
+        if tk.get("auto_restart_chrome", True) and chrome_restart.supported():
+            self.restarter = chrome_restart.ChromeRestarter(
+                tk["url"], tk.get("auto_restart_sec", chrome_restart.DEFAULT_AFTER))
 
     # ---------------------------------------------------------------- vòng đời
     def run(self):
@@ -103,9 +109,14 @@ class ExtensionReceiver(PinHandler, threading.Thread):
         log.info("Đã dừng nhận tín hiệu từ tiện ích.")
 
     def _check_alive(self):
+        # Chỉ tính khi đã từng có tín hiệu kể từ lúc bấm Bắt đầu (chưa có thì có thể bạn đang đăng nhập TikTok)
+        newest = max(list(self.last_seen.values()), default=0)
+        if newest and self.restarter and self.restarter.check(time.time() - newest):
+            self.connected = False
+            self.on_event("tiktok", "Mất tín hiệu, đang mở lại Chrome...")
+            return
         if not self.connected:
             return
-        newest = max(self.last_seen.values(), default=0)
         # Chrome làm chậm tab chạy nền tới ~1 lần/phút -> chỉ báo mất tín hiệu sau 3 phút
         if time.time() - newest > 180:
             self.connected = False

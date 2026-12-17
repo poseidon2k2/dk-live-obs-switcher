@@ -13,6 +13,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from . import updater
 from .core import ObsController, ProductMatcher, Watcher, make_diag_bundle
+from . import chrome_restart
 from .extension import DEFAULT_PORT, EXT_DIR, ExtensionReceiver, export_extension
 from .logsys import LOG_DIR, gui_queue, log
 from .paths import FROZEN, load_config, save_config
@@ -310,6 +311,7 @@ class App(tk.Tk):
             "empty_stable_ms": tk.StringVar(value=str(t.get("empty_stable_ms", 5000))),
             "source": tk.StringVar(value=t.get("source", "extension")),
             "ext_port": tk.StringVar(value=str(t.get("extension_port", DEFAULT_PORT))),
+            "restart_sec": tk.StringVar(value=str(t.get("auto_restart_sec", chrome_restart.DEFAULT_AFTER))),
         }
         lf = ttk.LabelFrame(f, text="OBS  (OBS → Công cụ → WebSocket Server Settings → Show Connect Info)", padding=10)
         lf.pack(fill="x")
@@ -349,6 +351,12 @@ class App(tk.Tk):
                   foreground=GRAY).grid(row=6, column=1, columnspan=2, sticky="w", padx=4)
         ttk.Button(lf2, text="Xóa đăng nhập TikTok (đăng nhập lại từ đầu)", command=self._reset_profile).grid(
             row=7, column=1, sticky="w", padx=4, pady=(8, 0))
+        self.v_restart = tk.BooleanVar(value=t.get("auto_restart_chrome", True))
+        if chrome_restart.supported():   # chỉ trên VPS
+            ttk.Checkbutton(lf2, text="Tự tắt và mở lại Chrome khi tiện ích mất tín hiệu",
+                            variable=self.v_restart).grid(row=8, column=1, columnspan=2, sticky="w", padx=4, pady=(8, 0))
+            self._field(lf2, 9, "Mở lại sau (giây):", "restart_sec", width=10,
+                        hint=f"mặc định {chrome_restart.DEFAULT_AFTER}, ít nhất {chrome_restart.MIN_AFTER}")
 
         ttk.Button(f, text="💾  LƯU CÀI ĐẶT", style="Big.TButton", command=self._save_settings).pack(anchor="e")
         ttk.Label(f, text=f"Thư mục dữ liệu: {LOG_DIR.parent}\nKho cập nhật: github.com/{REPO}",
@@ -392,6 +400,7 @@ class App(tk.Tk):
             port = int(self.s["port"].get())
             stable, empty = int(self.s["stable_ms"].get()), int(self.s["empty_stable_ms"].get())
             ext_port = int(self.s["ext_port"].get())
+            restart_sec = max(chrome_restart.MIN_AFTER, int(self.s["restart_sec"].get()))
         except ValueError:
             messagebox.showwarning("Sai giá trị", "Cổng và thời gian chờ phải là số.")
             return
@@ -400,7 +409,8 @@ class App(tk.Tk):
                  scene=self.s["scene"].get().strip(), mode=self.s["mode"].get(),
                  studio_transition=bool(self.v_studio.get()))
         t.update(url=self.s["url"].get().strip(), browser=self.s["browser"].get(),
-                 stable_ms=stable, empty_stable_ms=empty, source=self.s["source"].get(), extension_port=ext_port)
+                 stable_ms=stable, empty_stable_ms=empty, source=self.s["source"].get(), extension_port=ext_port,
+                 auto_restart_chrome=bool(self.v_restart.get()), auto_restart_sec=restart_sec)
         save_config(self.cfg)
         bg(self._export_ext)
         log.info("Đã lưu cài đặt.")

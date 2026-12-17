@@ -65,6 +65,13 @@ tailscale up --accept-dns=false   # mở link hiện ra, đăng nhập Tailscale
 - Tab Điều khiển của tool, dòng **Dò trang**, phải màu xanh và hiện *"…s trước"*.
 - **Cập nhật nhanh** trên VPS sẽ tự `git pull` bản mới rồi mở lại tool. Tiện ích Chrome tự nạp theo.
 
+## 6. Tự mở lại Chrome khi mất tín hiệu
+
+- Đang theo dõi mà tiện ích im quá **60 giây**, tool tự tắt Chrome rồi mở lại trang Trình quản lý LIVE. Đăng nhập TikTok vẫn giữ.
+- Sau mỗi lần mở lại, tool chờ 3 phút rồi mới xét tiếp. Mở lại 3 lần mà vẫn chưa ổn định thì tạm ngưng: vào VPS xem TikTok có bị đăng xuất không.
+- Muốn tự tắt Chrome hoặc đóng tab TikTok thì bấm **Dừng** trong tool trước, nếu không tool sẽ mở lại.
+- Đổi số giây hoặc tắt tính năng: tab **Cài đặt**, mục TikTok. Tính năng này chỉ có trên VPS, không có trên Windows.
+
 ## Lưu ý về TikTok
 
 TikTok sẽ thấy tài khoản đăng nhập từ IP của VPS. Nên dùng VPS đặt **tại Việt Nam** và đăng nhập bằng mã QR. Nếu TikTok yêu cầu xác minh, làm theo hướng dẫn trên màn hình.
